@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLUFF — Card Game</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10131b;color:#f5f5f5;font-family:Arial,sans-serif;min-height:100vh}
+header{padding:22px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #292e3a}
+.logo{font-size:26px;font-weight:900;letter-spacing:5px}
+main{max-width:850px;margin:55px auto;padding:20px}
+.panel{background:#191e29;border:1px solid #303747;border-radius:16px;padding:28px;margin-bottom:20px}
+h1{font-size:38px;margin:0 0 10px}
+p{color:#a9b1c1;line-height:1.5}
+input{width:100%;padding:15px;background:#10131b;border:1px solid #3a4354;border-radius:9px;color:white;margin:8px 0 14px;font-size:16px}
+button{padding:13px 19px;border:0;border-radius:9px;background:#8b75ff;color:white;font-weight:bold;cursor:pointer;margin:4px}
+button:hover{filter:brightness(1.15)}
+.secondary{background:#303747}
+.hidden{display:none!important}
+#cards{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.card{background:#f5f5f5;color:#171923;border-radius:10px;width:65px;height:95px;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:bold;cursor:pointer;border:3px solid transparent}
+.card.selected{border-color:#8b75ff;transform:translateY(-8px)}
+.card.red{color:#d83248}
+.status{padding:14px;background:#252c3a;border-radius:9px;margin:15px 0}
+#players{display:flex;gap:10px;flex-wrap:wrap}
+.player{background:#252c3a;padding:12px;border-radius:9px}
+#log{color:#a9b1c1;font-size:14px;line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">BLUFF.</div>
+<div style="color:#9ca6b8">MULTIPLAYER CARD GAME</div>
+</header>
+
+<main>
+<section id="home">
+<div class="panel">
+<h1>Trust nobody.</h1>
+<p>A game of cards, deception and calling bluffs.</p>
+<label>Your name</label>
+<input id="name" maxlength="18" placeholder="Enter your username">
+<button onclick="createRoom()">Create room</button>
+<div style="margin-top:22px">
+<input id="roomCode" maxlength="6" placeholder="Enter room code">
+<button class="secondary" onclick="joinRoom()">Join room</button>
+</div>
+<p id="message"></p>
+</div>
+</section>
+
+<section id="game" class="hidden">
+<div class="panel">
+<h1>BLUFF.</h1>
+<div class="status" id="status">Waiting for players...</div>
+<p>Room code: <strong id="displayCode"></strong></p>
+<button class="secondary" onclick="copyCode()">Copy invite code</button>
+<h3>Players</h3>
+<div id="players"></div>
+</div>
+
+<div class="panel">
+<h3>Table</h3>
+<p id="tableInfo">No cards played yet.</p>
+<p id="lastMove"></p>
+<button id="challenge" class="secondary" onclick="challengeMove()">CALL BLUFF</button>
+</div>
+
+<div class="panel">
+<h3>Your cards</h3>
+<p>Select cards, then play them while declaring the required rank.</p>
+<div id="cards"></div>
+<div style="margin-top:20px">
+<button onclick="playCards()">Play selected cards</button>
+<button class="secondary" onclick="passTurn()">Pass</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>Game activity</h3>
+<div id="log">Welcome to BLUFF.</div>
+</div>
+</section>
+</main>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import {
+ getDatabase,ref,set,get,update,onValue,runTransaction
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js";
+
+const firebaseConfig = {
+ apiKey:"YOUR_API_KEY",
+ authDomain:"YOUR_PROJECT.firebaseapp.com",
+ databaseURL:"YOUR_DATABASE_URL",
+ projectId:"YOUR_PROJECT_ID",
+ storageBucket:"YOUR_PROJECT.appspot.com",
+ messagingSenderId:"YOUR_SENDER_ID",
+ appId:"YOUR_APP_ID"
+};
+
+// Replace the configuration above with your Firebase project details.
+const app=initializeApp(firebaseConfig);
+const db=getDatabase(app);
+
+let room="",uid=crypto.randomUUID(),playerName="",selected=[];
+let currentData=null,unsubscribe=null;
+
+const suits=["♠","♥","♦","♣"];
+const ranks=["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+
+function deck(){
+ let d=[];
+ for(let s of suits)for(let r of ranks)d.push({s,r,id:crypto.randomUUID()});
+ return d.sort(()=>Math.random()-.5);
+}
+function shuffle(d){return d.sort(()=>Math.random()-.5)}
+
+window.createRoom=async()=>{
+ playerName=document.getElementById("name").value.trim();
+ if(!playerName)return msg("Enter your name first.");
+ room=Math.random().toString(36).substring(2,8).toUpperCase();
+ const d=deck(),players={};
+ players[uid]={name:playerName,cards:d.splice(0,7)};
+ await set(ref(db,"rooms/"+room),{
+  players,turn:uid,rank:"A",pile:[],last:null,started:false,log:["Room created."]
+ });
+ enterGame();
+};
+window.joinRoom=async()=>{
+ playerName=document.getElementById("name").value.trim();
+ room=document.getElementById("roomCode").value.trim().toUpperCase();
+ if(!playerName||!room)return msg("Enter your name and room code.");
+ const snap=await get(ref(db,"rooms/"+room));
+ if(!snap.exists())return msg("Room not found.");
+ const data=snap.val();
+ if(data.started)return msg("This game has already started.");
+ if(Object.keys(data.players).length>=6)return msg("Room is full.");
+ const d=deck();
+ await update(ref(db,"rooms/"+room+"/players"),{
+  ...data.players,[uid]:{name:playerName,cards:d.slice(0,7)}
+ });
+ enterGame();
+};
+function msg(t){document.getElementById("message").textContent=t}
+function enterGame(){
+ document.getElementById("home").classList.add("hidden");
+ document.getElementById("game").classList.remove("hidden");
+ document.getElementById("displayCode").textContent=room;
+ unsubscribe=onValue(ref(db,"rooms/"+room),snap=>{
+  if(!snap.exists())return;
+  currentData=snap.val();
+  render();
+ });
+}
+function render(){
+ const data=currentData,players=Object.entries(data.players||{});
+ document.getElementById("players").innerHTML=players.map(([id,p])=>
+ `<div class="player">${escapeHTML(p.name)} ${id===data.turn?" • TURN":""}<br>${p.cards.length} cards</div>`).join("");
+ document.getElementById("status").textContent=
+ data.players[uid]?(data.turn===uid?"Your turn":"Waiting for "+(data.players[data.turn]?.name||"player")):"Game ended";
+ document.getElementById("tableInfo").textContent=
+ data.pile.length+" cards on the table";
+ document.getElementById("lastMove").textContent=data.last?
+ `${data.last.name} played ${data.last.count} card(s) and declared ${data.last.rank}.`:"";
+ document.getElementById("cards").innerHTML=(data.players[uid]?.cards||[]).map((c,i)=>
+ `<div class="card ${c.s==="♥"||c.s==="♦"?"red":""} ${selected.includes(i)?"selected":""}" data-index="${i}">${c.r}${c.s}</div>`).join("");
+ document.querySelectorAll(".card").forEach(el=>el.onclick=()=>{
+  const i=Number(el.dataset.index);
+  selected=selected.includes(i)?selected.filter(x=>x!==i):[...selected,i];
+  render();
+ });
+ document.getElementById("challenge").disabled=!data.last||data.turn===uid;
+ document.getElementById("log").innerHTML=(data.log||[]).slice(-8).reverse().map(x=>escapeHTML(x)).join("<br>");
+}
+function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function nextPlayer(data){
+ const ids=Object.keys(data.players);
+ const index=ids.indexOf(data.turn);
+ return ids[(index+1)%ids.length];
+}
+window.playCards=async()=>{
+ const data=currentData;
+ if(data.turn!==uid)return alert("It's not your turn.");
+ if(!selected.length)return alert("Select some cards.");
+ const cards=data.players[uid].cards;
+ const played=selected.map(i=>cards[i]);
+ const remaining=cards.filter((_,i)=>!selected.includes(i));
+ const rank=data.rank||"A";
+ const updated={...data.players,[uid]:{...data.players[uid],cards:remaining}};
+ const log=[...(data.log||[]),playerName+" played "+played.length+" card(s), declaring "+rank+"."];
+ const won=remaining.length===0;
+ await update(ref(db,"rooms/"+room),{
+  players:updated,
+  pile:[...(data.pile||[]),...played],
+  last:{uid,name:playerName,count:played.length,rank,actual:played.map(c=>c.r)},
+  turn:nextPlayer(data),
+  rank:ranks[(ranks.indexOf(rank)+1)%13],
+  log,
+  winner:won?uid:null
+ });
+ selected=[];
+ if(won)alert("You won!");
+};
+window.challengeMove=async()=>{
+ const data=currentData;
+ if(!data.last)return;
+ if(data.turn!==uid)return alert("Wait for your turn.");
+ const last=data.last;
+ const bluff=last.actual.some(r=>r!==last.rank);
+ const players={...data.players};
+ const target=bluff?last.uid:uid;
+ players[target]={...players[target],cards:[...players[target].cards,...data.pile]};
+ await update(ref(db,"rooms/"+room),{
+  players,pile:[],last:null,turn:uid,
+  log:[...(data.log||[]),playerName+" called bluff! "+(bluff?"Bluff caught.":"The play was honest.")],
+  rank:"A"
+ });
+};
+window.passTurn=async()=>{
+ const data=currentData;
+ if(data.turn!==uid)return alert("Not your turn.");
+ await update(ref(db,"rooms/"+room),{
+  turn:nextPlayer(data),
+  log:[...(data.log||[]),playerName+" passed."]
+ });
+};
+window.copyCode=()=>navigator.clipboard.writeText(room);
+</script>
+</body>
+</html>
