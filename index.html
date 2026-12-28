@@ -388,6 +388,71 @@ footer {
   }
 }
 
+/* BLUFF LAYOUT FIX */
+
+header {
+  width: 100%;
+  min-height: 76px;
+  position: relative;
+  top: auto;
+  left: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 5%;
+  background: #0d0918;
+  border-bottom: 1px solid #39265e;
+}
+
+main {
+  display: block;
+  width: min(1250px, 94%);
+  margin: 30px auto;
+  padding: 0;
+}
+
+#home {
+  display: block;
+  width: 100%;
+}
+
+#home .hero {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  margin-bottom: 20px;
+}
+
+footer {
+  position: relative;
+  width: 100%;
+  margin-top: 35px;
+  bottom: auto;
+  left: auto;
+  text-align: center;
+  border-top: 1px solid #39265e;
+}
+
+.logo {
+  position: relative;
+  font-size: 34px;
+}
+
+#connection {
+  position: relative;
+}
+
+body {
+  display: block;
+  overflow-x: hidden;
+}
+
+@media(max-width: 700px) {
+  main {
+    width: 94%;
+  }
+}
+
 </style>
 </head>
 
