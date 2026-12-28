@@ -218,14 +218,13 @@ footer{text-align:center;padding:25px;color:#687083;font-size:12px}
 // CONFIGURATION
 // ==========================================
 
-const SUPABASE_URL =
-"https://rkorftspxjstapysxjtz.supabase.co";
+const SUPABASE_URL = "https://rkorftspxjstapysxjtz.supabase.co";
 
-const SUPABASE_KEY =
-"YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_KEY = "PASTE_YOUR_SB_PUBLISHABLE_KEY_HERE";
 
-const db=window.supabase.createClient(
- SUPABASE_URL,SUPABASE_KEY
+const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
 );
 
 // ==========================================
